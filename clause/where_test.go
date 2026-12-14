@@ -130,6 +130,28 @@ func TestWhere(t *testing.T) {
 			[]interface{}{"1", 18, 100},
 		},
 		{
+			// AND or OR next to a line break or a tab counts as one next to a space (#94).
+			[]clause.Interface{clause.Select{}, clause.From{}, clause.Where{
+				Exprs: []clause.Expression{
+					clause.Eq{Column: "code", Value: "b"},
+					clause.Expr{SQL: "qty = ? OR\nqty = ?", Vars: []interface{}{7, 1}},
+					clause.Expr{SQL: "qty = ?\tAND\tflag = ?", Vars: []interface{}{1, true}},
+				},
+			}},
+			"SELECT * FROM `users` WHERE `code` = ? AND (qty = ? OR\nqty = ?) AND (qty = ?\tAND\tflag = ?)",
+			[]interface{}{"b", 7, 1, 1, true},
+		},
+		{
+			[]clause.Interface{clause.Select{}, clause.From{}, clause.Where{
+				Exprs: []clause.Expression{
+					clause.Not(clause.Expr{SQL: "qty = ? OR\nqty = ?", Vars: []interface{}{7, 1}}),
+					clause.Expr{SQL: "`deleted_at` IS NULL"},
+				},
+			}},
+			"SELECT * FROM `users` WHERE NOT (qty = ? OR\nqty = ?) AND `deleted_at` IS NULL",
+			[]interface{}{7, 1},
+		},
+		{
 			// An Or member written as a string with OR or AND keeps its parentheses after NOT (#96).
 			[]clause.Interface{clause.Select{}, clause.From{}, clause.Where{
 				Exprs: []clause.Expression{clause.Not(clause.Eq{Column: "code", Value: "z"},
@@ -144,6 +166,15 @@ func TestWhere(t *testing.T) {
 					clause.And(clause.NamedExpr{SQL: "flag = @f AND qty = @q", Vars: []interface{}{map[string]interface{}{"f": true, "q": 4}}}))},
 			}},
 			"SELECT * FROM `users` WHERE (`code` <> ? AND NOT (flag = ? AND qty = ?))",
+			[]interface{}{"z", true, 4},
+		},
+		{
+			// Both at once: an Or member after NOT with OR next to a line break.
+			[]clause.Interface{clause.Select{}, clause.From{}, clause.Where{
+				Exprs: []clause.Expression{clause.Not(clause.Eq{Column: "code", Value: "z"},
+					clause.Or(clause.Expr{SQL: "flag = ? OR\nqty = ?", Vars: []interface{}{true, 4}}))},
+			}},
+			"SELECT * FROM `users` WHERE (`code` <> ? AND NOT (flag = ? OR\nqty = ?))",
 			[]interface{}{"z", true, 4},
 		},
 	}
